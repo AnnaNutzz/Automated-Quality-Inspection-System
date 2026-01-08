@@ -1,0 +1,165 @@
+{
+  "defective_001.jpg": {
+    "is_defective": true,
+    "defects": [
+      {
+        "type": "contamination",
+        "center": {
+          "x": 450,
+          "y": 410
+        },
+        "bounding_box": {
+          "x": 446,
+          "y": 406,
+          "width": 8,
+          "height": 8
+        },
+        "severity": "low"
+      },
+      {
+        "type": "contamination",
+        "center": {
+          "x": 428,
+          "y": 182
+        },
+        "bounding_box": {
+          "x": 425,
+          "y": 179,
+          "width": 6,
+          "height": 6
+        },
+        "severity": "low"
+      },
+      {
+        "type": "contamination",
+        "center": {
+          "x": 66,
+          "y": 218
+        },
+        "bounding_box": {
+          "x": 62,
+          "y": 214,
+          "width": 8,
+          "height": 8
+        },
+        "severity": "low"
+      }
+    ]
+  },
+  "defective_002.jpg": {
+    "is_defective": true,
+    "defects": [
+      {
+        "type": "scratch",
+        "center": {
+          "x": 511,
+          "y": 412
+        },
+        "bounding_box": {
+          "x": 484,
+          "y": 364,
+          "width": 55,
+          "height": 97
+        },
+        "severity": "medium"
+      }
+    ]
+  },
+  "defective_003.jpg": {
+    "is_defective": true,
+    "defects": [
+      {
+        "type": "contamination",
+        "center": {
+          "x": 534,
+          "y": 245
+        },
+        "bounding_box": {
+          "x": 527,
+          "y": 238,
+          "width": 14,
+          "height": 14
+        },
+        "severity": "low"
+      },
+      {
+        "type": "contamination",
+        "center": {
+          "x": 440,
+          "y": 182
+        },
+        "bounding_box": {
+          "x": 435,
+          "y": 177,
+          "width": 10,
+          "height": 10
+        },
+        "severity": "low"
+      }
+    ]
+  },
+  "defective_004.jpg": {
+    "is_defective": true,
+    "defects": [
+      {
+        "type": "discoloration",
+        "center": {
+          "x": 82,
+          "y": 189
+        },
+        "bounding_box": {
+          "x": 36,
+          "y": 143,
+          "width": 92,
+          "height": 92
+        },
+        "severity": "low"
+      }
+    ]
+  },
+  "defective_005.jpg": {
+    "is_defective": true,
+    "defects": [
+      {
+        "type": "missing_component",
+        "center": {
+          "x": 255,
+          "y": 376
+        },
+        "bounding_box": {
+          "x": 235,
+          "y": 363,
+          "width": 40,
+          "height": 26
+        },
+        "severity": "high"
+      },
+      {
+        "type": "missing_component",
+        "center": {
+          "x": 412,
+          "y": 254
+        },
+        "bounding_box": {
+          "x": 391,
+          "y": 242,
+          "width": 42,
+          "height": 24
+        },
+        "severity": "high"
+      }
+    ]
+  },
+  "clean_001.jpg": {
+    "is_defective": false,
+    "defects": []
+  },
+  "clean_002.jpg": {
+    "is_defective": false,
+    "defects": []
+  },
+  "clean_003.jpg": {
+    "is_defective": false,
+    "defects": []
+  }
+}
