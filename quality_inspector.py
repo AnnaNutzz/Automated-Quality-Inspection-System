@@ -2,6 +2,7 @@
 Automated Quality Inspection System for Manufacturing
 
 Detects and classifies defects in manufactured items (PCB inspection).
+Uses reference-based comparison to detect anomalies.
 Outputs defect locations, types, confidence scores, and severity assessment.
 """
 
@@ -12,16 +13,18 @@ import json
 from dataclasses import dataclass
 from typing import List, Tuple, Dict, Optional
 from enum import Enum
+from pathlib import Path
 
 
 class DefectType(Enum):
     """Types of defects that can be detected"""
+    STAIN = "stain"
+    HAIR = "hair"
+    DUST = "dust"
     SCRATCH = "scratch"
-    MISSING_COMPONENT = "missing_component"
-    MISALIGNMENT = "misalignment"
-    DISCOLORATION = "discoloration"
-    CRACK = "crack"
+    SOLDER_BLOB = "solder_blob"
     CONTAMINATION = "contamination"
+    UNKNOWN = "unknown"
 
 
 class Severity(Enum):
@@ -62,61 +65,72 @@ class QualityInspector:
     """
     Automated quality inspection system using computer vision.
     
-    Uses a combination of traditional CV techniques and deep learning
-    for robust defect detection on manufactured items.
+    Uses reference-based comparison to detect defects by comparing
+    a test image against a known-good reference image (image.png).
     """
     
-    def __init__(self, config: Optional[Dict] = None):
+    def __init__(self, reference_path: Optional[str] = None, config: Optional[Dict] = None):
         """
         Initialize the quality inspector.
         
         Args:
+            reference_path: Path to the reference (clean) image
             config: Optional configuration dictionary
         """
         self.config = config or self._default_config()
-        self.model = None
-        self._load_model()
+        self.reference_path = reference_path
+        self.reference_image = None
+        self.reference_gray = None
+        
+        if reference_path and os.path.exists(reference_path):
+            self._load_reference(reference_path)
     
     def _default_config(self) -> Dict:
         """Default configuration"""
         return {
-            "min_defect_area": 100,  # Minimum contour area
-            "max_defect_area": 50000,  # Maximum contour area
-            "confidence_threshold": 0.5,
+            "diff_threshold": 15,
+            "min_defect_area": 30,
+            "max_defect_area": 10000,
             "blur_kernel": 5,
-            "canny_low": 50,
-            "canny_high": 150,
-            "morphology_kernel": 3
+            "morph_kernel": 3,
+            "margin": 10,
         }
     
-    def _load_model(self):
-        """Load or initialize detection model"""
-        # For this implementation, we use traditional CV + heuristics
-        # Can be extended with a trained CNN model
-        pass
+    def _load_reference(self, path: str):
+        """Load reference image"""
+        self.reference_image = cv2.imread(path)
+        if self.reference_image is not None:
+            self.reference_gray = cv2.cvtColor(self.reference_image, cv2.COLOR_BGR2GRAY)
     
-    def analyze_image(self, image_path: str) -> Dict:
+    def set_reference(self, reference_path: str):
+        """Set or update the reference image"""
+        self.reference_path = reference_path
+        self._load_reference(reference_path)
+    
+    def analyze_image(self, image_path: str, reference_path: Optional[str] = None) -> Dict:
         """
         Analyze an image for defects.
         
         Args:
             image_path: Path to the image file
+            reference_path: Optional path to reference image (overrides default)
             
         Returns:
             Dictionary containing analysis results
         """
-        # Load image
         image = cv2.imread(image_path)
         if image is None:
             raise ValueError(f"Could not load image: {image_path}")
         
-        original = image.copy()
         height, width = image.shape[:2]
         
-        # Detect defects
+        if reference_path:
+            self._load_reference(reference_path)
+        elif self.reference_image is None:
+            self._auto_load_reference(image_path)
+        
         defects = self._detect_defects(image)
         
-        # Generate output
         result = {
             "image_path": image_path,
             "image_size": {"width": width, "height": height},
@@ -128,245 +142,146 @@ class QualityInspector:
         
         return result
     
-    def _detect_defects(self, image: np.ndarray) -> List[Defect]:
-        """
-        Detect defects in the image using multiple techniques.
+    def _auto_load_reference(self, image_path: str):
+        """Automatically find and load reference image (image.png)"""
+        path = Path(image_path)
+        possible_refs = [
+            path.parent.parent / "non_defective" / "image.png",
+            path.parent.parent / "non_defective" / "clean_001.jpg",
+            path.parent / "reference.png",
+        ]
         
-        Args:
-            image: Input image (BGR)
-            
-        Returns:
-            List of detected defects
-        """
-        defects = []
-        
-        # Convert to different color spaces
-        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-        hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
-        
-        # 1. Detect scratches using edge detection
-        scratches = self._detect_scratches(gray)
-        defects.extend(scratches)
-        
-        # 2. Detect discoloration using color analysis
-        discolorations = self._detect_discoloration(hsv, image)
-        defects.extend(discolorations)
-        
-        # 3. Detect missing components using template matching / blob detection
-        missing = self._detect_missing_components(gray)
-        defects.extend(missing)
-        
-        # 4. Detect contamination using thresholding
-        contamination = self._detect_contamination(gray, image)
-        defects.extend(contamination)
-        
-        # 5. Detect cracks using morphological operations
-        cracks = self._detect_cracks(gray)
-        defects.extend(cracks)
-        
-        return defects
+        for ref_path in possible_refs:
+            if ref_path.exists():
+                self._load_reference(str(ref_path))
+                break
     
-    def _detect_scratches(self, gray: np.ndarray) -> List[Defect]:
-        """Detect scratch defects using edge detection"""
+    def _detect_defects(self, image: np.ndarray) -> List[Defect]:
+        """Detect defects by comparing against reference image."""
         defects = []
+        height, width = image.shape[:2]
+        margin = self.config["margin"]
         
-        # Apply Gaussian blur
-        blurred = cv2.GaussianBlur(gray, (self.config["blur_kernel"],) * 2, 0)
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         
-        # Canny edge detection
-        edges = cv2.Canny(blurred, self.config["canny_low"], self.config["canny_high"])
-        
-        # Morphological operations to connect edges
-        kernel = np.ones((3, 3), np.uint8)
-        edges = cv2.dilate(edges, kernel, iterations=1)
-        
-        # Find contours
-        contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        
-        for contour in contours:
-            area = cv2.contourArea(contour)
-            if self.config["min_defect_area"] < area < self.config["max_defect_area"]:
-                # Check if contour is elongated (scratch-like)
-                x, y, w, h = cv2.boundingRect(contour)
-                aspect_ratio = max(w, h) / (min(w, h) + 1e-6)
-                
-                if aspect_ratio > 3:  # Elongated shape = likely scratch
+        if self.reference_image is not None:
+            ref_resized = cv2.resize(self.reference_image, (width, height))
+            ref_gray = cv2.cvtColor(ref_resized, cv2.COLOR_BGR2GRAY)
+            
+            diff = cv2.absdiff(gray, ref_gray)
+            diff = cv2.GaussianBlur(diff, (self.config["blur_kernel"],) * 2, 0)
+            
+            _, thresh = cv2.threshold(diff, self.config["diff_threshold"], 255, cv2.THRESH_BINARY)
+            
+            kernel = np.ones((self.config["morph_kernel"],) * 2, np.uint8)
+            thresh = cv2.morphologyEx(thresh, cv2.MORPH_OPEN, kernel)
+            thresh = cv2.morphologyEx(thresh, cv2.MORPH_CLOSE, kernel)
+            
+            # Mask edges and bottom watermark
+            thresh[:margin, :] = 0
+            thresh[-margin:, :] = 0
+            thresh[:, :margin] = 0
+            thresh[:, -margin:] = 0
+            thresh[-30:, :] = 0
+            
+            contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            
+            for contour in contours:
+                area = cv2.contourArea(contour)
+                if self.config["min_defect_area"] < area < self.config["max_defect_area"]:
+                    x, y, w, h = cv2.boundingRect(contour)
                     cx, cy = x + w // 2, y + h // 2
-                    confidence = min(0.9, 0.5 + (aspect_ratio - 3) * 0.1)
-                    severity = self._calculate_severity(area, gray.shape)
+                    
+                    defect_type, confidence = self._classify_defect(image, ref_resized, contour, x, y, w, h)
+                    severity = self._calculate_severity(area, (height, width))
                     
                     defects.append(Defect(
-                        defect_type=DefectType.SCRATCH,
+                        defect_type=defect_type,
                         x=cx, y=cy, width=w, height=h,
                         confidence=confidence,
                         severity=severity
                     ))
+        else:
+            defects = self._detect_anomalies_standalone(image)
         
         return defects
     
-    def _detect_discoloration(self, hsv: np.ndarray, original: np.ndarray) -> List[Defect]:
-        """Detect discoloration using color analysis"""
-        defects = []
+    def _classify_defect(self, image: np.ndarray, reference: np.ndarray,
+                         contour: np.ndarray, x: int, y: int, w: int, h: int) -> Tuple[DefectType, float]:
+        """Classify the type of defect based on its characteristics."""
+        roi = image[y:y+h, x:x+w]
+        ref_roi = reference[y:y+h, x:x+w]
         
-        # Calculate mean color
-        mean_hue = np.mean(hsv[:, :, 0])
-        mean_sat = np.mean(hsv[:, :, 1])
+        if roi.size == 0:
+            return DefectType.UNKNOWN, 0.5
         
-        # Find regions with significantly different color
-        hue_diff = np.abs(hsv[:, :, 0].astype(float) - mean_hue)
-        sat_diff = np.abs(hsv[:, :, 1].astype(float) - mean_sat)
+        aspect_ratio = max(w, h) / (min(w, h) + 1e-6)
+        area = cv2.contourArea(contour)
+        perimeter = cv2.arcLength(contour, True)
+        circularity = 4 * np.pi * area / (perimeter * perimeter + 1e-6)
         
-        # Threshold for anomalies
-        anomaly_mask = ((hue_diff > 30) | (sat_diff > 50)).astype(np.uint8) * 255
+        mean_color = np.mean(roi, axis=(0, 1))
         
-        # Clean up mask
-        kernel = np.ones((5, 5), np.uint8)
-        anomaly_mask = cv2.morphologyEx(anomaly_mask, cv2.MORPH_OPEN, kernel)
-        anomaly_mask = cv2.morphologyEx(anomaly_mask, cv2.MORPH_CLOSE, kernel)
+        # Hair: very elongated, thin
+        if aspect_ratio > 5 and area < 500:
+            return DefectType.HAIR, min(0.9, 0.6 + aspect_ratio * 0.03)
         
-        # Find contours
-        contours, _ = cv2.findContours(anomaly_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        # Scratch: moderately elongated
+        if aspect_ratio > 3 and area > 200:
+            return DefectType.SCRATCH, min(0.85, 0.6 + aspect_ratio * 0.05)
         
-        for contour in contours:
-            area = cv2.contourArea(contour)
-            if self.config["min_defect_area"] < area < self.config["max_defect_area"]:
-                x, y, w, h = cv2.boundingRect(contour)
-                cx, cy = x + w // 2, y + h // 2
-                
-                confidence = min(0.85, 0.4 + area / 5000)
-                severity = self._calculate_severity(area, hsv.shape)
-                
-                defects.append(Defect(
-                    defect_type=DefectType.DISCOLORATION,
-                    x=cx, y=cy, width=w, height=h,
-                    confidence=confidence,
-                    severity=severity
-                ))
+        # Solder blob: circular, bright
+        if circularity > 0.6 and mean_color[0] > 150:
+            return DefectType.SOLDER_BLOB, min(0.85, 0.5 + circularity * 0.4)
         
-        return defects
+        # Stain: large, circular-ish
+        if circularity > 0.4 and area > 500:
+            if mean_color[2] > mean_color[0]:
+                return DefectType.STAIN, min(0.85, 0.5 + circularity * 0.3)
+        
+        # Dust: small circular particles
+        if area < 200 and circularity > 0.5:
+            return DefectType.DUST, 0.75
+        
+        return DefectType.CONTAMINATION, 0.65
     
-    def _detect_missing_components(self, gray: np.ndarray) -> List[Defect]:
-        """Detect missing components using blob detection"""
+    def _detect_anomalies_standalone(self, image: np.ndarray) -> List[Defect]:
+        """Detect anomalies without a reference image (fallback)."""
         defects = []
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        height, width = gray.shape
         
-        # Setup blob detector
-        params = cv2.SimpleBlobDetector_Params()
-        params.filterByArea = True
-        params.minArea = 200
-        params.maxArea = 10000
-        params.filterByCircularity = False
-        params.filterByConvexity = False
-        params.filterByInertia = False
+        blurred = cv2.GaussianBlur(gray, (21, 21), 0)
+        diff = cv2.absdiff(gray, blurred)
+        _, thresh = cv2.threshold(diff, 25, 255, cv2.THRESH_BINARY)
         
-        detector = cv2.SimpleBlobDetector_create(params)
-        
-        # Invert image to detect dark spots (missing components often leave dark areas)
-        inverted = cv2.bitwise_not(gray)
-        keypoints = detector.detect(inverted)
-        
-        for kp in keypoints:
-            x, y = int(kp.pt[0]), int(kp.pt[1])
-            size = int(kp.size)
-            
-            # Check if this looks like a missing component area
-            roi = gray[max(0, y-size):min(gray.shape[0], y+size),
-                      max(0, x-size):min(gray.shape[1], x+size)]
-            
-            if roi.size > 0:
-                variance = np.var(roi)
-                if variance < 500:  # Low variance = uniform dark area = possibly missing
-                    confidence = min(0.8, 0.5 + (500 - variance) / 1000)
-                    
-                    defects.append(Defect(
-                        defect_type=DefectType.MISSING_COMPONENT,
-                        x=x, y=y, width=size*2, height=size*2,
-                        confidence=confidence,
-                        severity=Severity.HIGH  # Missing components are usually high severity
-                    ))
-        
-        return defects
-    
-    def _detect_contamination(self, gray: np.ndarray, original: np.ndarray) -> List[Defect]:
-        """Detect contamination (foreign particles) using thresholding"""
-        defects = []
-        
-        # Adaptive thresholding to find anomalies
-        thresh = cv2.adaptiveThreshold(
-            gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
-            cv2.THRESH_BINARY_INV, 11, 2
-        )
-        
-        # Find small contours (contamination particles)
         contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         
         for contour in contours:
             area = cv2.contourArea(contour)
-            if 50 < area < 500:  # Small particles
+            if 100 < area < 5000:
                 x, y, w, h = cv2.boundingRect(contour)
                 cx, cy = x + w // 2, y + h // 2
-                
-                # Check color - contamination often has different color
-                roi = original[y:y+h, x:x+w]
-                if roi.size > 0:
-                    color_std = np.std(roi)
-                    if color_std > 30:  # High color variance = likely contamination
-                        confidence = min(0.75, 0.4 + color_std / 100)
-                        
-                        defects.append(Defect(
-                            defect_type=DefectType.CONTAMINATION,
-                            x=cx, y=cy, width=w, height=h,
-                            confidence=confidence,
-                            severity=Severity.LOW
-                        ))
-        
-        return defects[:5]  # Limit contamination detections
-    
-    def _detect_cracks(self, gray: np.ndarray) -> List[Defect]:
-        """Detect cracks using morphological operations"""
-        defects = []
-        
-        # Apply morphological gradient
-        kernel = np.ones((3, 3), np.uint8)
-        gradient = cv2.morphologyEx(gray, cv2.MORPH_GRADIENT, kernel)
-        
-        # Threshold
-        _, thresh = cv2.threshold(gradient, 30, 255, cv2.THRESH_BINARY)
-        
-        # Skeletonize to find thin lines (cracks)
-        skeleton = cv2.ximgproc.thinning(thresh) if hasattr(cv2, 'ximgproc') else thresh
-        
-        # Find contours
-        contours, _ = cv2.findContours(skeleton, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        
-        for contour in contours:
-            area = cv2.contourArea(contour)
-            arc_length = cv2.arcLength(contour, False)
-            
-            if arc_length > 50 and area < 1000:  # Long, thin = crack
-                x, y, w, h = cv2.boundingRect(contour)
-                cx, cy = x + w // 2, y + h // 2
-                
-                confidence = min(0.85, 0.5 + arc_length / 200)
                 
                 defects.append(Defect(
-                    defect_type=DefectType.CRACK,
+                    defect_type=DefectType.UNKNOWN,
                     x=cx, y=cy, width=w, height=h,
-                    confidence=confidence,
-                    severity=Severity.CRITICAL  # Cracks are critical
+                    confidence=0.6,
+                    severity=self._calculate_severity(area, (height, width))
                 ))
         
         return defects
     
     def _calculate_severity(self, area: float, image_shape: Tuple) -> Severity:
-        """Calculate severity based on defect size relative to image"""
+        """Calculate severity based on defect size"""
         image_area = image_shape[0] * image_shape[1]
         ratio = area / image_area
         
-        if ratio < 0.001:
+        if ratio < 0.0005:
             return Severity.LOW
-        elif ratio < 0.005:
+        elif ratio < 0.002:
             return Severity.MEDIUM
-        elif ratio < 0.02:
+        elif ratio < 0.01:
             return Severity.HIGH
         else:
             return Severity.CRITICAL
@@ -381,34 +296,27 @@ class QualityInspector:
         
         if critical_count > 0:
             return "FAIL - Critical defects found"
-        elif high_count > 2:
+        elif high_count > 1:
             return "FAIL - Multiple high severity defects"
         elif high_count > 0:
             return "WARNING - High severity defects present"
-        elif len(defects) > 5:
+        elif len(defects) > 3:
             return "WARNING - Multiple defects detected"
         else:
             return "PASS - Minor defects only"
     
     def visualize_results(self, image_path: str, results: Dict, output_path: str = None):
-        """
-        Visualize detection results on the image.
-        
-        Args:
-            image_path: Path to original image
-            results: Detection results dictionary
-            output_path: Optional path to save visualization
-        """
+        """Visualize detection results on the image."""
         image = cv2.imread(image_path)
         
-        # Color map for defect types
         colors = {
-            "scratch": (0, 255, 255),      # Yellow
-            "missing_component": (0, 0, 255),  # Red
-            "misalignment": (255, 0, 255),  # Magenta
-            "discoloration": (255, 165, 0),  # Orange
-            "crack": (0, 0, 255),           # Red
-            "contamination": (128, 128, 128)  # Gray
+            "stain": (0, 100, 180),
+            "hair": (50, 50, 50),
+            "dust": (100, 100, 100),
+            "scratch": (0, 255, 255),
+            "solder_blob": (200, 200, 200),
+            "contamination": (0, 165, 255),
+            "unknown": (255, 0, 255)
         }
         
         for defect in results["defects"]:
@@ -417,23 +325,15 @@ class QualityInspector:
             center = defect["center"]
             
             color = colors.get(defect["type"], (0, 255, 0))
-            
-            # Draw bounding box
             cv2.rectangle(image, (x, y), (x + w, y + h), color, 2)
-            
-            # Draw center point
             cv2.circle(image, (center["x"], center["y"]), 5, color, -1)
             
-            # Draw label
-            label = f"{defect['type']}: {defect['confidence']:.2f} ({defect['severity']})"
-            cv2.putText(image, label, (x, y - 10), 
-                       cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
+            label = f"{defect['type']}: {defect['confidence']:.0%}"
+            cv2.putText(image, label, (x, y - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
         
-        # Draw overall quality
         quality = results["overall_quality"]
         color = (0, 255, 0) if "PASS" in quality else (0, 0, 255)
-        cv2.putText(image, quality, (10, 30), 
-                   cv2.FONT_HERSHEY_SIMPLEX, 1, color, 2)
+        cv2.putText(image, quality, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, color, 2)
         
         if output_path:
             cv2.imwrite(output_path, image)
@@ -442,24 +342,23 @@ class QualityInspector:
 
 
 def main():
-    """Main function demonstrating the quality inspection system"""
+    """Main function"""
     import argparse
     
     parser = argparse.ArgumentParser(description='Automated Quality Inspection System')
     parser.add_argument('--image', type=str, required=True, help='Path to input image')
+    parser.add_argument('--reference', type=str, default=None, help='Path to reference image (image.png)')
     parser.add_argument('--output', type=str, default=None, help='Path to save visualization')
     parser.add_argument('--json', action='store_true', help='Output results as JSON')
     
     args = parser.parse_args()
     
-    # Initialize inspector
-    inspector = QualityInspector()
+    inspector = QualityInspector(reference_path=args.reference)
     
-    # Analyze image
     print(f"\nAnalyzing: {args.image}")
     print("=" * 50)
     
-    results = inspector.analyze_image(args.image)
+    results = inspector.analyze_image(args.image, args.reference)
     
     if args.json:
         print(json.dumps(results, indent=2))
@@ -475,10 +374,9 @@ def main():
             for i, defect in enumerate(results['defects'], 1):
                 print(f"\n{i}. Type: {defect['type']}")
                 print(f"   Center: ({defect['center']['x']}, {defect['center']['y']})")
-                print(f"   Confidence: {defect['confidence']:.2%}")
+                print(f"   Confidence: {defect['confidence']:.0%}")
                 print(f"   Severity: {defect['severity']}")
     
-    # Save visualization if requested
     if args.output:
         inspector.visualize_results(args.image, results, args.output)
         print(f"\nVisualization saved to: {args.output}")

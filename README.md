@@ -4,6 +4,12 @@ An automated computer vision solution for detecting and classifying defects in m
 
 ## Overview
 
+[Demo Link](https://drive.google.com/file/d/1eqIso6UIYoXBtQ_vk1usWo7H4VK-k-qP/view?usp=sharing)
+
+or
+
+[here](/task-2.mp4)
+
 This system analyzes images of manufactured products to:
 
 - Detect and localize defect regions (bounding boxes)

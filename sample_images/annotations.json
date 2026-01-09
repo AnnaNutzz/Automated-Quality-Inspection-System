@@ -3,44 +3,30 @@
     "is_defective": true,
     "defects": [
       {
-        "type": "contamination",
+        "type": "dust",
         "center": {
-          "x": 450,
-          "y": 410
+          "x": 219,
+          "y": 355
         },
         "bounding_box": {
-          "x": 446,
-          "y": 406,
-          "width": 8,
-          "height": 8
+          "x": 209,
+          "y": 326,
+          "width": 37,
+          "height": 58
         },
         "severity": "low"
       },
       {
-        "type": "contamination",
+        "type": "stain",
         "center": {
-          "x": 428,
-          "y": 182
+          "x": 398,
+          "y": 171
         },
         "bounding_box": {
-          "x": 425,
-          "y": 179,
-          "width": 6,
-          "height": 6
-        },
-        "severity": "low"
-      },
-      {
-        "type": "contamination",
-        "center": {
-          "x": 66,
-          "y": 218
-        },
-        "bounding_box": {
-          "x": 62,
-          "y": 214,
-          "width": 8,
-          "height": 8
+          "x": 354,
+          "y": 127,
+          "width": 88,
+          "height": 88
         },
         "severity": "low"
       }
@@ -50,16 +36,30 @@
     "is_defective": true,
     "defects": [
       {
-        "type": "scratch",
+        "type": "stain",
         "center": {
-          "x": 511,
-          "y": 412
+          "x": 285,
+          "y": 185
         },
         "bounding_box": {
-          "x": 484,
-          "y": 364,
-          "width": 55,
-          "height": 97
+          "x": 254,
+          "y": 154,
+          "width": 62,
+          "height": 62
+        },
+        "severity": "low"
+      },
+      {
+        "type": "solder_blob",
+        "center": {
+          "x": 486,
+          "y": 204
+        },
+        "bounding_box": {
+          "x": 465,
+          "y": 183,
+          "width": 42,
+          "height": 42
         },
         "severity": "medium"
       }
@@ -69,32 +69,32 @@
     "is_defective": true,
     "defects": [
       {
-        "type": "contamination",
+        "type": "solder_blob",
         "center": {
-          "x": 534,
-          "y": 245
+          "x": 89,
+          "y": 254
         },
         "bounding_box": {
-          "x": 527,
-          "y": 238,
-          "width": 14,
-          "height": 14
+          "x": 77,
+          "y": 242,
+          "width": 24,
+          "height": 24
         },
-        "severity": "low"
+        "severity": "medium"
       },
       {
-        "type": "contamination",
+        "type": "scratch",
         "center": {
-          "x": 440,
-          "y": 182
+          "x": 76,
+          "y": 329
         },
         "bounding_box": {
-          "x": 435,
-          "y": 177,
-          "width": 10,
-          "height": 10
+          "x": 5,
+          "y": 316,
+          "width": 142,
+          "height": 27
         },
-        "severity": "low"
+        "severity": "medium"
       }
     ]
   },
@@ -102,18 +102,32 @@
     "is_defective": true,
     "defects": [
       {
-        "type": "discoloration",
+        "type": "dust",
         "center": {
-          "x": 82,
-          "y": 189
+          "x": 558,
+          "y": 384
         },
         "bounding_box": {
-          "x": 36,
-          "y": 143,
-          "width": 92,
-          "height": 92
+          "x": 541,
+          "y": 367,
+          "width": 34,
+          "height": 29
         },
         "severity": "low"
+      },
+      {
+        "type": "scratch",
+        "center": {
+          "x": 532,
+          "y": 89
+        },
+        "bounding_box": {
+          "x": 487,
+          "y": 83,
+          "width": 91,
+          "height": 13
+        },
+        "severity": "medium"
       }
     ]
   },
@@ -121,32 +135,32 @@
     "is_defective": true,
     "defects": [
       {
-        "type": "missing_component",
+        "type": "scratch",
         "center": {
-          "x": 255,
-          "y": 376
+          "x": 108,
+          "y": 184
         },
         "bounding_box": {
-          "x": 235,
-          "y": 363,
-          "width": 40,
-          "height": 26
+          "x": 90,
+          "y": 114,
+          "width": 37,
+          "height": 141
         },
-        "severity": "high"
+        "severity": "medium"
       },
       {
-        "type": "missing_component",
+        "type": "hair",
         "center": {
-          "x": 412,
-          "y": 254
+          "x": 102,
+          "y": 282
         },
         "bounding_box": {
-          "x": 391,
-          "y": 242,
-          "width": 42,
-          "height": 24
+          "x": 60,
+          "y": 252,
+          "width": 91,
+          "height": 62
         },
-        "severity": "high"
+        "severity": "low"
       }
     ]
   },
